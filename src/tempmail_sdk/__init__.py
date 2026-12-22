@@ -1,5 +1,6 @@
 """One interface to several temporary mail services."""
 
+from ._create import create_inbox
 from ._version import __version__
 from .client import Provider
 from .errors import (
@@ -17,7 +18,7 @@ from .errors import (
 )
 from .inbox import Inbox, InboxState
 from .models import Attachment, Feature, Message, MessageSummary
-from .providers import PROVIDERS, GuerrillaMail, Maildrop, MailGW, MailTM
+from .providers import PROVIDERS, GuerrillaMail, Maildrop, MailGW, MailTM, TempTF
 
 __all__ = [
     "PROVIDERS",
@@ -40,8 +41,10 @@ __all__ = [
     "ProviderUnavailable",
     "RateLimited",
     "TempMailError",
+    "TempTF",
     "UnexpectedResponse",
     "UnsupportedFeature",
     "WaitTimeout",
     "__version__",
+    "create_inbox",
 ]

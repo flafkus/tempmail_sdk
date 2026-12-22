@@ -3,10 +3,9 @@
 One Python interface to several temporary mail services.
 
 ```python
-from tempmail_sdk import GuerrillaMail
+import tempmail_sdk
 
-with GuerrillaMail() as mail:
-    inbox = mail.create_inbox()
+with tempmail_sdk.create_inbox() as inbox:  # uses the first service that works
     print(inbox.address)
 
     message = inbox.wait_for_message(timeout=120)
@@ -29,9 +28,14 @@ Needs Python 3.10 or newer. For SOCKS proxies, install `tempmail_sdk[socks]`.
 | `Maildrop` | `maildrop` | Anyone who knows the address | No | Yes | Messages |
 | `MailTM` | `mailtm` | Only you | Yes | Yes | Messages and inbox |
 | `MailGW` | `mailgw` | Only you | Yes | Yes | Messages and inbox |
+| `TempTF` | `temptf` | Anyone who knows the address | Yes | Yes | No |
 
 In December 2026, mail.tm was offering no domains and mail.gw was unreachable. Until they
 recover, creating an inbox there raises `NoDomainsAvailable` or `ProviderUnavailable`.
+
+`TempTF` gives out aliases such as `someone+x7k2@gmail.com` on Gmail, Outlook and Hotmail, and plain
+`high.edu.pl` addresses by default. It picks the name for you, so `create_inbox("some-name")` raises
+`UnsupportedFeature`.
 
 Services delete mail quickly (Guerrilla Mail keeps it for an hour) and can disappear
 altogether. Don't use a temporary address for an account you would mind losing.
@@ -41,9 +45,22 @@ altogether. Don't use a temporary address for an account you would mind losing.
 ### Creating an inbox
 
 ```python
-mail.create_inbox()  # random and hard to guess
-mail.create_inbox("some-name")
-mail.create_inbox(domain="grr.la")  # one of mail.domains()
+tempmail_sdk.create_inbox()  # any provider that works
+tempmail_sdk.create_inbox(provider="temptf")  # this one only
+tempmail_sdk.create_inbox(provider=["temptf", "guerrillamail"])  # these, in this order
+tempmail_sdk.create_inbox("some-name", domain="grr.la")  # whichever provider offers that
+```
+
+Names are random and hard to guess unless you choose one. Without `provider`, this tries providers with
+private inboxes first, but it may end up on one where anyone who knows the address can read the mail.
+`inbox.is_public` tells you, and `inbox.provider.name` says which provider it is.
+
+To list a provider's domains, or open several inboxes over one connection, use its class:
+
+```python
+with tempmail_sdk.GuerrillaMail() as mail:
+    print(mail.domains())
+    first, second = mail.create_inbox(), mail.create_inbox()
 ```
 
 Some sites block known temporary mail domains. If one is refused, try another domain or provider.
@@ -75,7 +92,7 @@ arrived. It raises `WaitTimeout` if nothing matches in time.
 
 ```python
 saved = inbox.to_dict()  # JSON-friendly; may contain a password
-inbox = mail.restore(saved)
+inbox = mail.restore(saved)  # needs the same provider: PROVIDERS[saved["provider"]]()
 ```
 
 With `MailTM` and `MailGW` you can also open an existing account: `mail.login(address, password)`.
@@ -83,8 +100,10 @@ With `MailTM` and `MailGW` you can also open an existing account: `mail.login(ad
 ### Options and errors
 
 ```python
-GuerrillaMail(proxy="http://user:pass@host:8080", timeout=10, retries=2)
+tempmail_sdk.create_inbox(proxy="http://user:pass@host:8080", timeout=10, retries=2)
 ```
+
+The provider classes take the same options.
 
 Every error derives from `TempMailError`. The ones worth handling are `ProviderUnavailable`
 (which includes `RateLimited` and `NoDomainsAvailable`), `InvalidAddress`, `AuthError`,

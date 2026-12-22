@@ -21,12 +21,13 @@ class InboxState:
 
 
 class Inbox:
-    """A temporary inbox. Create one with ``Provider.create_inbox``."""
+    """A temporary inbox. Create one with ``create_inbox`` or ``Provider.create_inbox``."""
 
     def __init__(self, provider: Provider, state: InboxState, returned: set[str] | None = None) -> None:
         self.provider = provider
         self._state = state
         self._returned = returned if returned is not None else set()
+        self._owns_provider = False
 
     @property
     def address(self) -> str:
@@ -127,6 +128,21 @@ class Inbox:
             "data": dict(self._state.data),
             "returned": sorted(self._returned),
         }
+
+    def close(self) -> None:
+        """Close the connection, if this inbox came from ``tempmail_sdk.create_inbox``.
+
+        Otherwise it belongs to the provider, which may have other inboxes open. The inbox
+        itself is not deleted.
+        """
+        if self._owns_provider:
+            self.provider.close()
+
+    def __enter__(self) -> Inbox:
+        return self
+
+    def __exit__(self, *exc_info: object) -> None:
+        self.close()
 
     def __repr__(self) -> str:
         return f"<Inbox {self.address} ({self.provider.name})>"
