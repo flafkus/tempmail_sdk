@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import datetime, timezone
 from html import unescape
 from typing import Any
@@ -10,7 +11,7 @@ from .._text import html_to_text
 from ..client import Provider
 from ..errors import MessageNotFound
 from ..inbox import InboxState
-from ..models import Feature, Message, MessageSummary
+from ..models import Attachment, Feature, Message, MessageSummary
 
 _PAGE_SIZE = 20
 # Every inbox starts with a fake "Welcome to Guerrilla Mail" message under this id.
@@ -18,14 +19,13 @@ _WELCOME_ID = "1"
 
 
 class GuerrillaMail(Provider):
-    """Keeps mail for an hour. Anyone who picks the same name sees the same inbox.
-
-    The API can say a message has attachments but does not document how to get them.
-    """
+    """Keeps mail for an hour. Anyone who picks the same name sees the same inbox."""
 
     name = "guerrillamail"
     base_url = "https://api.guerrillamail.com"
-    features = frozenset({Feature.CUSTOM_NAME, Feature.CHOOSE_DOMAIN, Feature.DELETE_MESSAGE})
+    features = frozenset(
+        {Feature.CUSTOM_NAME, Feature.CHOOSE_DOMAIN, Feature.DELETE_MESSAGE, Feature.ATTACHMENTS}
+    )
     public_inboxes = True
 
     def _domains(self) -> list[str]:
@@ -71,7 +71,32 @@ class GuerrillaMail(Provider):
             data = self._call("fetch_email", email_id=message_id, sid_token=state.data["sid"])
         if not data:
             raise MessageNotFound(f"no message {message_id!r} in {state.address}")
-        return self._parse(lambda item: _parse_message(item, state.address), data)
+
+        def load(part: str) -> bytes:
+            return self._download(state, message_id, part)
+
+        return self._parse(lambda item: _parse_message(item, state.address, load), data)
+
+    def _download(self, state: InboxState, message_id: str, part: str) -> bytes:
+        # The API has no call for this, but the website's download link takes the same session.
+        for attempt in range(2):
+            if attempt:
+                self._open_session(state)
+            self._http.cookies.clear()
+            response = self._request(
+                "GET",
+                "https://www.guerrillamail.com/inbox",
+                params={
+                    "get_att": "",
+                    "email_id": message_id,
+                    "part_id": part,
+                    "sid_token": state.data["sid"],
+                },
+            )
+            # Anything other than the file is answered with a web page.
+            if response.is_success and "attachment" in response.headers.get("Content-Disposition", ""):
+                return response.content
+        raise MessageNotFound(f"attachment {part!r} of message {message_id!r} is not available")
 
     def _delete_message(self, state: InboxState, message_id: str) -> None:
         self._mailbox_call(state, "get_email_list", offset=0)  # makes sure the session is live
@@ -117,9 +142,13 @@ def _parse_list(data: dict[str, Any]) -> list[MessageSummary]:
     ]
 
 
-def _parse_message(data: dict[str, Any], address: str) -> Message:
+def _parse_message(data: dict[str, Any], address: str, load: Callable[[str], bytes]) -> Message:
     # Plain text mail also arrives as HTML, wrapped in <pre>.
     body = data["mail_body"] or ""
+
+    def attachment(item: dict[str, str]) -> Attachment:
+        return Attachment(item["f"] or "attachment", item["t"], lambda: load(item["p"]))
+
     return Message(
         id=str(data["mail_id"]),
         sender=unescape(data["mail_from"]),
@@ -128,6 +157,7 @@ def _parse_message(data: dict[str, Any], address: str) -> Message:
         received_at=_parse_time(data["mail_timestamp"]),
         text=html_to_text(body),
         html=body if "html" in data.get("content_type", "") else None,
+        attachments=tuple(attachment(item) for item in data.get("att_info") or []),
         raw=data,
     )
 

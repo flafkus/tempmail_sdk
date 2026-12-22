@@ -37,6 +37,11 @@ class Server:
         assert "cookie" not in request.headers
         query = request.url.params
         user = self.sessions.get(query.get("sid_token", ""))
+        if request.url.host == "www.guerrillamail.com":
+            if not user or query["part_id"] != "1.2":
+                return httpx.Response(200, html="<html>")
+            disposition = {"Content-Disposition": 'attachment; filename="note.bin"'}
+            return httpx.Response(200, content=b"\x00file", headers=disposition)
         answer: object
         if query["f"] == "set_email_user":
             sid = f"sid{len(self.sessions)}"
@@ -102,6 +107,20 @@ def test_fetch_plain_text_is_unwrapped(provider, server):
     message = provider.create_inbox().get("7")
     assert message.html is None
     assert message.text.split() == ["Tips", "&", "notes", "Two"]
+
+
+def test_attachments(provider, server):
+    server.mail = [mail(7)]
+    server.body["att_info"] = [
+        {"t": "application/pdf", "f": "note.bin", "p": "1.2"},
+        {"t": "text/plain", "f": "gone.txt", "p": "1.3"},
+    ]
+    good, gone = provider.create_inbox("me").get("7").attachments
+    assert (good.filename, good.content_type) == ("note.bin", "application/pdf")
+    server.sessions.clear()  # reading later must survive an expired session
+    assert good.read() == b"\x00file"
+    with pytest.raises(MessageNotFound):
+        gone.read()
 
 
 def test_missing_message(provider):

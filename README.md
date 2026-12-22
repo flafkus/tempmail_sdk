@@ -25,7 +25,7 @@ Needs Python 3.10 or newer. For SOCKS proxies, install `tempmail_sdk[socks]`.
 
 | Class | Name | Who can read an inbox | Choose the domain | Attachments | Delete |
 |---|---|---|---|---|---|
-| `GuerrillaMail` | `guerrillamail` | Anyone who knows the address | Yes | No | Messages |
+| `GuerrillaMail` | `guerrillamail` | Anyone who knows the address | Yes | Yes | Messages |
 | `Maildrop` | `maildrop` | Anyone who knows the address | No | Yes | Messages |
 | `MailTM` | `mailtm` | Only you | Yes | Yes | Messages and inbox |
 | `MailGW` | `mailgw` | Only you | Yes | Yes | Messages and inbox |
