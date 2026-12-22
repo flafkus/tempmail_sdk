@@ -1,0 +1,55 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "tempmail_sdk"
+dynamic = ["version"]
+description = "One Python interface to several temporary mail services: Guerrilla Mail, Maildrop, mail.tm and mail.gw"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "flafkus", email = "122836545+flafkus@users.noreply.github.com" }]
+keywords = ["tempmail", "temporary email", "disposable email", "guerrillamail", "maildrop", "mail.tm", "mail.gw"]
+classifiers = [
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Topic :: Communications :: Email",
+    "Typing :: Typed",
+]
+dependencies = ["httpx>=0.26,<1"]
+
+[project.optional-dependencies]
+socks = ["httpx[socks]"]
+
+[project.scripts]
+tempmail = "tempmail_sdk.cli:main"
+
+[project.urls]
+Source = "https://github.com/flafkus/tempmail_sdk"
+Issues = "https://github.com/flafkus/tempmail_sdk/issues"
+
+[dependency-groups]
+dev = ["mypy", "pytest", "ruff"]
+
+[tool.hatch.version]
+path = "src/tempmail_sdk/_version.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/tempmail_sdk"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["live: talks to the real services"]
+addopts = "-m 'not live'"
+
+[tool.ruff]
+line-length = 110
+
+[tool.ruff.lint]
+select = ["B", "E", "F", "I", "RUF", "UP", "W"]
+
+[tool.mypy]
+strict = true
+files = ["src"]
