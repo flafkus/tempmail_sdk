@@ -117,6 +117,11 @@ class Server:
         return httpx.Response(200, json={"data": {"session": {"mails": [MAIL, UNREADABLE]}}})
 
 
+@pytest.fixture(autouse=True)
+def no_shared_token(monkeypatch):
+    monkeypatch.setattr(DropMail, "_shared_token", None)
+
+
 @pytest.fixture
 def server():
     return Server()
@@ -184,9 +189,16 @@ def test_expired_session_is_replaced(provider, server):
     assert server.calls == ["session"]
 
 
-def test_restore_uses_the_saved_token(server):
+def test_one_token_serves_every_provider(server):
+    for _ in range(3):
+        DropMail(transport=httpx.MockTransport(server)).create_inbox()
+    assert server.tokens == ["af_1"]
+
+
+def test_restore_uses_the_saved_token(server, monkeypatch):
     transport = httpx.MockTransport(server)
     saved = DropMail(transport=transport).create_inbox().to_dict()
+    monkeypatch.setattr(DropMail, "_shared_token", None)
     restored = DropMail(transport=transport).restore(json.loads(json.dumps(saved)))
     assert restored.wait_for_message().id == "TWFpbDow"
     assert server.tokens == ["af_1"]
@@ -234,6 +246,14 @@ def test_errors(provider, server, code, error):
     server.error = code
     with pytest.raises(error):
         provider.create_inbox()
+
+
+def test_address_still_in_another_session(provider, server, monkeypatch):
+    inbox = provider.create_inbox()
+    error = {"message": "already_in_use", "extensions": {"code": "resolver_error"}}
+    monkeypatch.setattr(server, "run", lambda *_: httpx.Response(200, json={"errors": [error]}))
+    with pytest.raises(ProviderUnavailable, match="another session"):
+        inbox.messages()
 
 
 def test_session_that_cannot_be_replaced(provider, server):

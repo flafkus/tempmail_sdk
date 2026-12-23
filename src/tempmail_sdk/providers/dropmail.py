@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import datetime
-from typing import Any
+from typing import Any, ClassVar
 
 import httpx
 
@@ -35,13 +35,15 @@ class DropMail(Provider):
     An inbox's mail is deleted 10 minutes after it was last checked. The address survives that,
     and is brought back the next time the inbox is used.
 
-    Without a ``token``, one that lasts a day is requested when needed. Longer lasting ones are free
-    at https://dropmail.me/api/, but take a captcha.
+    Without a ``token``, one that lasts a day is requested when needed and shared by the whole
+    process. DropMail wants a captcha after a few such requests, so programs that start often
+    should pass their own, free at https://dropmail.me/api/.
     """
 
     name = "dropmail"
     base_url = "https://dropmail.me/api"
     features = frozenset({Feature.CHOOSE_DOMAIN, Feature.ATTACHMENTS})
+    _shared_token: ClassVar[str | None] = None
 
     def __init__(
         self,
@@ -53,8 +55,7 @@ class DropMail(Provider):
         transport: httpx.BaseTransport | None = None,
     ) -> None:
         super().__init__(proxy=proxy, timeout=timeout, retries=retries, transport=transport)
-        self._token = token
-        self._may_request_token = token is None
+        self._own_token = token
         self._domain_ids: dict[str, str] = {}
 
     def _domains(self) -> list[str]:
@@ -71,20 +72,23 @@ class DropMail(Provider):
         options: dict[str, Any] = {"withAddress": True}
         if domain is not None:
             options["domainId"] = self._domain_ids[domain]  # create_inbox has just listed them
+        state = InboxState("")
         data = self._query(
             "mutation ($input: IntroduceSessionInput) {"
             " introduceSession(input: $input) { id addresses { address restoreKey } } }",
             {"input": options},
+            state=state,
             safe=False,
         )
 
-        def parse(body: dict[str, Any]) -> InboxState:
+        def parse(body: dict[str, Any]) -> tuple[str, dict[str, str]]:
             session = body["introduceSession"]
             (address,) = session["addresses"]
-            keys = {"session": session["id"], "restore_key": address["restoreKey"], "token": self._token}
-            return InboxState(address["address"], keys)
+            return address["address"], {"session": session["id"], "restore_key": address["restoreKey"]}
 
-        return self._parse(parse, data)
+        state.address, keys = self._parse(parse, data)
+        state.data.update(keys)
+        return state
 
     def _list(self, state: InboxState) -> list[MessageSummary]:
         return self._parse(
@@ -152,7 +156,7 @@ class DropMail(Provider):
         safe: bool = True,
     ) -> Any:
         """Run a GraphQL query, with the inbox's own token if there is one, replacing it if it expired."""
-        token = state.data.get("token") if state else self._token
+        token = state.data.get("token") if state else None
         for attempt in range(2):
             if attempt or token is None:
                 token = self._replace_token(token)
@@ -181,19 +185,28 @@ class DropMail(Provider):
             raise RateLimited(f"{self.name} rate limit reached")
         if code == "DOMAIN_NOT_FOUND":
             raise InvalidAddress(f"{self.name} no longer offers this domain")
+        if message == "already_in_use":
+            raise ProviderUnavailable(
+                f"{self.name} still has the address in another session; try again later"
+            )
         raise UnexpectedResponse(f"{self.name} reported an error: {message}")
 
     def _replace_token(self, rejected: str | None) -> str:
-        if self._token is not None and self._token != rejected:
-            return self._token
-        if not self._may_request_token:
+        known = self._own_token or DropMail._shared_token
+        if known is not None and known != rejected:
+            return known
+        if self._own_token is not None:
             raise AuthError(f"{self.name} rejected the token")
         # The API has no call for this, but it is what the button on its page does.
         response = self._request("POST", "/token/generate", json={"type": "af", "lifetime": "1d"})
         if response.status_code == 402:
-            raise ProviderUnavailable(f"{self.name} wants a captcha solved before it gives out a token")
-        self._token = self._parse(lambda body: str(body["token"]), self._json(response))
-        return self._token
+            raise ProviderUnavailable(
+                f"{self.name} wants a captcha before it gives out another token; "
+                "get one at https://dropmail.me/api/ and pass DropMail(token=...)"
+            )
+        token = self._parse(lambda body: str(body["token"]), self._json(response))
+        DropMail._shared_token = token
+        return token
 
 
 def _parse_error(body: dict[str, Any]) -> tuple[str | None, str] | None:

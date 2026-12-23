@@ -40,7 +40,8 @@ recover, creating an inbox there raises `NoDomainsAvailable` or `ProviderUnavail
 
 `DropMail` also picks the name for you. It deletes an inbox's mail 10 minutes after you last checked it. A
 saved inbox still works after that, but mail that arrived in the meantime is lost. It requests an access
-token that lasts a day by itself; to use your own, pass `DropMail(token="af_...")`.
+token by itself, but wants a captcha after a few of those, so a program that starts often should get a free
+one at https://dropmail.me/api/ and pass `DropMail(token="af_...")`.
 
 Services delete mail quickly (Guerrilla Mail keeps it for an hour) and can disappear
 altogether. Don't use a temporary address for an account you would mind losing.
