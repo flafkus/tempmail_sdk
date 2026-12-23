@@ -9,6 +9,7 @@ import sys
 from collections.abc import Sequence
 from typing import Any
 
+from ._proxy import normalise_proxy
 from ._version import __version__
 from .errors import TempMailError
 from .inbox import Inbox
@@ -36,7 +37,13 @@ def _parser() -> argparse.ArgumentParser:
     provider = argparse.ArgumentParser(add_help=False)
     provider.add_argument("-p", "--provider", choices=PROVIDERS, default="guerrillamail")
     network = argparse.ArgumentParser(add_help=False)
-    network.add_argument("--proxy", metavar="URL")
+    network.add_argument(
+        "--proxy",
+        action="append",
+        type=_proxy,
+        metavar="URL",
+        help="connect through this proxy; repeat to give others to try if it fails",
+    )
     waiting = argparse.ArgumentParser(add_help=False)
     waiting.add_argument("-w", "--wait", action="store_true", help="wait for a message and print it")
     waiting.add_argument("--timeout", type=float, default=300, metavar="SECONDS", help="default: 300")
@@ -59,6 +66,13 @@ def _parser() -> argparse.ArgumentParser:
     providers = commands.add_parser("providers", help="list the providers")
     providers.set_defaults(run=_providers)
     return parser
+
+
+def _proxy(url: str) -> str:
+    try:
+        return normalise_proxy(url)
+    except (ImportError, ValueError) as error:
+        raise argparse.ArgumentTypeError(str(error)) from None
 
 
 def _new(args: argparse.Namespace) -> None:

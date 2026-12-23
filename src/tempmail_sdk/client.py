@@ -5,11 +5,12 @@ import secrets
 import string
 import time
 from abc import ABC, abstractmethod
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from typing import Any, ClassVar, TypeVar
 
 import httpx
 
+from ._proxy import NEVER_SENT, ProxyTransport
 from ._version import __version__
 from .errors import (
     InvalidAddress,
@@ -33,6 +34,10 @@ class Provider(ABC):
     To add one, set the class attributes and implement the abstract methods. The base
     class deals with HTTP, retries, validation and polling, so an adapter only has to
     translate between the service's API and this package's models.
+
+    ``proxy`` is a URL, or several to try in order. Every request goes through the current one
+    until it fails, and then through the next. Without it, the ``HTTPS_PROXY`` and ``ALL_PROXY``
+    environment variables apply.
     """
 
     #: Short identifier, used by the command line and in saved inboxes.
@@ -47,21 +52,26 @@ class Provider(ABC):
     def __init__(
         self,
         *,
-        proxy: str | None = None,
+        proxy: str | Iterable[str] | None = None,
         timeout: float = 10.0,
         retries: int = 2,
         transport: httpx.BaseTransport | None = None,
     ) -> None:
         self._retries = retries
+        self._proxies = None if proxy is None else ProxyTransport(proxy)
         self._http = httpx.Client(
             base_url=self.base_url,
-            proxy=proxy,
             timeout=timeout,
-            transport=transport,
+            transport=self._proxies or transport,
             headers={"User-Agent": f"tempmail-sdk/{__version__}"},
         )
 
     # Public API
+
+    @property
+    def proxy(self) -> str | None:
+        """The proxy in use, with its password, or None if none was given."""
+        return self._proxies.urls[0] if self._proxies else None
 
     def domains(self) -> list[str]:
         """Domains this service currently offers for new addresses."""
@@ -152,8 +162,12 @@ class Provider(ABC):
             try:
                 response = self._http.request(method, url, **kwargs)
             except httpx.TransportError as error:
-                if last or not (safe or isinstance(error, httpx.ConnectError)):
-                    raise ProviderUnavailable(f"could not reach {self.name}: {error}") from error
+                never_sent = isinstance(error, NEVER_SENT)
+                if self._proxies and not never_sent:  # otherwise they have all been tried
+                    self._proxies.skip()
+                if last or not (safe or never_sent):
+                    via = " through a proxy" if self._proxies else ""
+                    raise ProviderUnavailable(f"could not reach {self.name}{via}: {error}") from error
                 continue
             if response.status_code < 500:
                 break
