@@ -5,14 +5,14 @@ from collections.abc import Iterable
 from .client import Provider
 from .errors import InvalidAddress, ProviderUnavailable, TempMailError, UnsupportedFeature
 from .inbox import Inbox
-from .providers import PROVIDERS
+from .providers import PROVIDERS, ProviderName
 
 
 def create_inbox(
     name: str | None = None,
     *,
     domain: str | None = None,
-    provider: str | type[Provider] | Iterable[str | type[Provider]] | None = None,
+    provider: ProviderName | type[Provider] | Iterable[ProviderName | type[Provider]] | None = None,
     proxy: str | None = None,
     timeout: float = 10.0,
     retries: int = 2,
@@ -52,7 +52,7 @@ def create_inbox(
 
 
 def _candidates(
-    wanted: str | type[Provider] | Iterable[str | type[Provider]] | None,
+    wanted: ProviderName | type[Provider] | Iterable[ProviderName | type[Provider]] | None,
 ) -> list[type[Provider]]:
     if wanted is None:
         return sorted(PROVIDERS.values(), key=lambda provider: provider.public_inboxes)

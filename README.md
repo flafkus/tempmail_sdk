@@ -55,6 +55,8 @@ Names are random and hard to guess unless you choose one. Without `provider`, th
 private inboxes first, but it may end up on one where anyone who knows the address can read the mail.
 `inbox.is_public` tells you, and `inbox.provider.name` says which provider it is.
 
+Editors such as VS Code suggest the provider names as you type.
+
 To list a provider's domains, or open several inboxes over one connection, use its class:
 
 ```python

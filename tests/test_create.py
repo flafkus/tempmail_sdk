@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import ClassVar
+from typing import ClassVar, get_args
 
 import pytest
 
@@ -12,10 +12,13 @@ from tempmail_sdk import (
     InboxState,
     InvalidAddress,
     Provider,
+    ProviderName,
     ProviderUnavailable,
     UnsupportedFeature,
     create_inbox,
 )
+
+BUILT_IN = tuple(PROVIDERS)
 
 
 class Working(Provider):
@@ -72,6 +75,10 @@ def providers(monkeypatch):
         monkeypatch.delitem(PROVIDERS, name)
     for provider in (Down, Working, Private):
         monkeypatch.setitem(PROVIDERS, provider.name, provider)
+
+
+def test_editors_know_every_provider():
+    assert get_args(ProviderName) == BUILT_IN
 
 
 def test_private_inboxes_come_first():
