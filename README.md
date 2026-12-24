@@ -27,6 +27,7 @@ Needs Python 3.10 or newer. For SOCKS proxies, install `tempmail_sdk[socks]`.
 | `GuerrillaMail` | `guerrillamail` | Anyone who knows the address | Yes | Yes | Messages |
 | `Maildrop` | `maildrop` | Anyone who knows the address | No | Yes | Messages |
 | `DuckMail` | `duckmail` | Only you | Yes | Yes | Messages and inbox |
+| `DropMail` | `dropmail` | Only you | Yes | Yes | No |
 | `MailTM` | `mailtm` | Only you | Yes | Yes | Messages and inbox |
 | `MailGW` | `mailgw` | Only you | Yes | Yes | Messages and inbox |
 | `TempTF` | `temptf` | Anyone who knows the address | Yes | Yes | No |
@@ -37,6 +38,11 @@ recover, creating an inbox there raises `NoDomainsAvailable` or `ProviderUnavail
 `TempTF` gives out aliases such as `someone+x7k2@gmail.com` on Gmail, Outlook and Hotmail, and plain
 `high.edu.pl` addresses by default. It picks the name for you, so `create_inbox("some-name")` raises
 `UnsupportedFeature`.
+
+`DropMail` also picks the name for you. It deletes an inbox's mail 10 minutes after you last checked it. A
+saved inbox still works after that, but mail that arrived in the meantime is lost. It requests an access
+token by itself, but wants a captcha after a few of those, so a program that starts often should get a free
+one at https://dropmail.me/api/ and pass `DropMail(token="af_...")`.
 
 Services delete mail quickly (Guerrilla Mail keeps it for an hour, DuckMail for a day) and can disappear
 altogether. Don't use a temporary address for an account you would mind losing.
@@ -94,7 +100,7 @@ arrived. It raises `WaitTimeout` if nothing matches in time.
 ### Keeping an inbox
 
 ```python
-saved = inbox.to_dict()  # JSON-friendly; may contain a password
+saved = inbox.to_dict()  # JSON-friendly; may contain a password or token
 inbox = mail.restore(saved)  # needs the same provider: PROVIDERS[saved["provider"]]()
 ```
 
