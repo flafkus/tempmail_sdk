@@ -100,13 +100,38 @@ inbox = mail.restore(saved)  # needs the same provider: PROVIDERS[saved["provide
 
 With `DuckMail`, `MailTM` and `MailGW` you can also open an existing account: `mail.login(address, password)`.
 
+### Proxies
+
+```python
+tempmail_sdk.create_inbox(proxy="http://user:pass@host:8080")
+tempmail_sdk.create_inbox(proxy=["socks5://first:1080", "http://second:8080"])  # tried in this order
+```
+
+Everything goes through the proxy: creating the inbox, reading mail and downloading attachments. With
+several, an inbox stays on one until it fails, then moves to the next. It never falls back to a direct
+connection. Being rate limited or refused by a service does not count as the proxy failing.
+
+`inbox.provider.proxy` is the one in use, so you can sign up somewhere through the same proxy:
+
+```python
+with tempmail_sdk.create_inbox(proxy=proxies) as inbox, httpx.Client(proxy=inbox.provider.proxy) as site:
+    site.post("https://example.com/signup", data={"email": inbox.address})
+    print(inbox.wait_for_message().codes)
+```
+
+Maildrop connects only when you first read the inbox, so until then its proxy has not been tried.
+
+Saved inboxes do not include the proxy, so pass one again when reopening, the same or another:
+`GuerrillaMail(proxy=...).restore(saved)`. Without `proxy`, the `HTTPS_PROXY` and `ALL_PROXY` environment
+variables are used if set.
+
 ### Options and errors
 
 ```python
 tempmail_sdk.create_inbox(proxy="http://user:pass@host:8080", timeout=10, retries=2)
 ```
 
-The provider classes take the same options.
+The provider classes take the same options. [Proxies](#proxies) has more on `proxy`.
 
 Every error derives from `TempMailError`. The ones worth handling are `ProviderUnavailable`
 (which includes `RateLimited` and `NoDomainsAvailable`), `InvalidAddress`, `AuthError`,
@@ -119,6 +144,7 @@ tempmail new --wait                    # create an inbox and print the first mes
 tempmail new --save inbox.json         # keep it for later
 tempmail open inbox.json
 tempmail domains --provider guerrillamail
+tempmail new --proxy http://host:8080  # repeat --proxy to give others to try if it fails
 ```
 
 ## Upgrading from 1.x
