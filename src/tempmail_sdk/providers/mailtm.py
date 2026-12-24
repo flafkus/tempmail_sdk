@@ -1,4 +1,4 @@
-"""mail.tm (https://docs.mail.tm) and mail.gw, which run the same software."""
+"""mail.tm (https://docs.mail.tm), mail.gw (the same software) and DuckMail (a copy of its API)."""
 
 from __future__ import annotations
 
@@ -66,9 +66,9 @@ class MailTM(Provider):
         response = self._request(
             "POST", "/accounts", json={"address": state.address, "password": state.data["password"]}
         )
-        if response.status_code == 422:
+        if response.status_code in (400, 422):
             detail = _error_detail(response)
-            error = AddressTaken if "already used" in detail else InvalidAddress
+            error = AddressTaken if "already" in detail else InvalidAddress
             raise error(f"{self.name} rejected {state.address}: {detail}")
         self._json(response)
         self._log_in(state)
@@ -81,16 +81,21 @@ class MailTM(Provider):
     def _fetch(self, state: InboxState, message_id: str) -> Message:
         response = self._message_request("GET", state, message_id)
 
-        def load(attachment_id: str) -> bytes:
-            path = f"/messages/{quote(message_id, safe='')}/attachment/{quote(attachment_id, safe='')}"
-            download = self._authed("GET", state, path)
-            if download.status_code == 404:
-                raise MessageNotFound(f"attachment {attachment_id!r} is gone")
-            if not download.is_success:
-                raise UnexpectedResponse(f"{self.name} answered with HTTP {download.status_code}")
-            return download.content
+        def attachment(item: dict[str, Any]) -> Attachment:
+            path = self._attachment_path(message_id, item)
+            return Attachment(item["filename"], item["contentType"], lambda: self._download(state, path))
 
-        return self._parse(lambda data: _parse_message(data, load), self._json(response))
+        return self._parse(lambda data: _parse_message(data, attachment), self._json(response))
+
+    def _attachment_path(self, message_id: str, item: dict[str, Any]) -> str:
+        return f"/messages/{quote(message_id, safe='')}/attachment/{quote(item['id'], safe='')}"
+
+    def _download(self, state: InboxState, path: str) -> bytes:
+        response = self._authed("GET", state, path)
+        if response.status_code == 404:
+            raise MessageNotFound(f"attachment {path!r} is gone")
+        self._check(response)
+        return response.content
 
     def _delete_message(self, state: InboxState, message_id: str) -> None:
         self._check(self._message_request("DELETE", state, message_id))
@@ -153,11 +158,23 @@ class MailGW(MailTM):
     base_url = "https://api.mail.gw"
 
 
+class DuckMail(MailTM):
+    """Deletes an inbox after a day. Docs: https://www.duckmail.sbs/llm-api-docs.txt"""
+
+    name = "duckmail"
+    base_url = "https://api.duckmail.sbs"
+
+    def _attachment_path(self, message_id: str, item: dict[str, Any]) -> str:
+        return str(item["downloadUrl"])
+
+
 def _error_detail(response: httpx.Response) -> str:
     try:
-        return str(response.json()["hydra:description"]).replace("\n", "; ")
+        data = response.json()
+        detail = data["hydra:description"] if "hydra:description" in data else data["message"]
     except (KeyError, TypeError, ValueError):
         return "no reason given"
+    return str(detail).replace("\n", "; ")
 
 
 def _parse_summary(data: dict[str, Any]) -> MessageSummary:
@@ -170,12 +187,8 @@ def _parse_summary(data: dict[str, Any]) -> MessageSummary:
     )
 
 
-def _parse_message(data: dict[str, Any], load: Callable[[str], bytes]) -> Message:
+def _parse_message(data: dict[str, Any], attachment: Callable[[dict[str, Any]], Attachment]) -> Message:
     html = "\n".join(data.get("html") or []) or None
-
-    def attachment(item: dict[str, Any]) -> Attachment:
-        return Attachment(item["filename"], item["contentType"], lambda: load(item["id"]))
-
     return Message(
         id=data["id"],
         sender=_parse_sender(data["from"]),

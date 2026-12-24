@@ -10,6 +10,7 @@ import pytest
 from tempmail_sdk import (
     AddressTaken,
     AuthError,
+    DuckMail,
     InvalidAddress,
     MailGW,
     MailTM,
@@ -178,3 +179,55 @@ def test_mailgw_only_differs_in_address(server):
     provider = MailGW(transport=httpx.MockTransport(server))
     assert provider.create_inbox().to_dict()["provider"] == "mailgw"
     assert provider._http.base_url.host == "api.mail.gw"
+
+
+class DuckServer(Server):
+    """Follows DuckMail's documentation where it differs from mail.tm's."""
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path == "/accounts" and self.rejection:
+            status = 422 if "exists" in self.rejection else 400
+            return httpx.Response(status, json={"error": "Bad Request", "message": self.rejection})
+        if path == "/messages/m1" and request.method == "GET":
+            attachment = {"id": "0", "filename": "a b.pdf", "contentType": "application/pdf"}
+            attachment["downloadUrl"] = "/serve/mailbox/x/attach/0/a b.pdf"
+            return httpx.Response(200, json={**FULL, "attachments": [attachment]})
+        if path == "/serve/mailbox/x/attach/0/a b.pdf":
+            assert request.headers["Authorization"] == f"Bearer t{self.token}"
+            return httpx.Response(200, content=b"\x00file")
+        return super().__call__(request)
+
+
+@pytest.fixture
+def duck_server():
+    return DuckServer()
+
+
+@pytest.fixture
+def duck(duck_server):
+    with DuckMail(transport=httpx.MockTransport(duck_server)) as provider:
+        yield provider
+
+
+def test_duckmail_domains_have_no_status(duck, duck_server):
+    duck_server.domains = [{"domain": "duck.test", "isVerified": True}]
+    assert duck.domains() == ["duck.test"]
+
+
+def test_duckmail_attachments_use_their_own_link(duck):
+    inbox = duck.create_inbox("me")
+    assert inbox.to_dict()["provider"] == "duckmail"
+    (attachment,) = inbox.get("m1").attachments
+    assert (attachment.filename, attachment.read()) == ("a b.pdf", b"\x00file")
+
+
+@pytest.mark.parametrize(
+    ("reason", "error"),
+    [("Email address already exists", AddressTaken), ("Invalid email address", InvalidAddress)],
+)
+def test_duckmail_rejected_address(duck, duck_server, reason, error):
+    duck_server.rejection = reason
+    with pytest.raises(error, match=reason) as caught:
+        duck.create_inbox("me")
+    assert type(caught.value) is error

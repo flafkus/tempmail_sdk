@@ -26,6 +26,7 @@ Needs Python 3.10 or newer. For SOCKS proxies, install `tempmail_sdk[socks]`.
 |---|---|---|---|---|---|
 | `GuerrillaMail` | `guerrillamail` | Anyone who knows the address | Yes | Yes | Messages |
 | `Maildrop` | `maildrop` | Anyone who knows the address | No | Yes | Messages |
+| `DuckMail` | `duckmail` | Only you | Yes | Yes | Messages and inbox |
 | `MailTM` | `mailtm` | Only you | Yes | Yes | Messages and inbox |
 | `MailGW` | `mailgw` | Only you | Yes | Yes | Messages and inbox |
 | `TempTF` | `temptf` | Anyone who knows the address | Yes | Yes | No |
@@ -37,7 +38,7 @@ recover, creating an inbox there raises `NoDomainsAvailable` or `ProviderUnavail
 `high.edu.pl` addresses by default. It picks the name for you, so `create_inbox("some-name")` raises
 `UnsupportedFeature`.
 
-Services delete mail quickly (Guerrilla Mail keeps it for an hour) and can disappear
+Services delete mail quickly (Guerrilla Mail keeps it for an hour, DuckMail for a day) and can disappear
 altogether. Don't use a temporary address for an account you would mind losing.
 
 ## Usage
@@ -97,7 +98,7 @@ saved = inbox.to_dict()  # JSON-friendly; may contain a password
 inbox = mail.restore(saved)  # needs the same provider: PROVIDERS[saved["provider"]]()
 ```
 
-With `MailTM` and `MailGW` you can also open an existing account: `mail.login(address, password)`.
+With `DuckMail`, `MailTM` and `MailGW` you can also open an existing account: `mail.login(address, password)`.
 
 ### Options and errors
 
