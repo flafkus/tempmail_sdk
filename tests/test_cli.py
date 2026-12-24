@@ -98,6 +98,21 @@ def test_domains_and_providers(capsys):
     assert "mailtm" in capsys.readouterr().out
 
 
+def test_proxies(capsys, monkeypatch):
+    used = []
+    monkeypatch.setattr(Fake, "_domains", lambda self: used.extend(self._proxies.urls) or [])
+    assert main(["domains", "--proxy", "one.test:8080", "--proxy", "http://two.test:8080"]) == 0
+    assert used == ["http://one.test:8080", "http://two.test:8080"]
+
+
+def test_bad_proxy_is_a_usage_error(capsys):
+    with pytest.raises(SystemExit):
+        main(["domains", "--proxy", "http://host:80:user:hunter2"])
+    err = capsys.readouterr().err
+    assert "invalid proxy" in err
+    assert "hunter2" not in err
+
+
 def test_errors_are_one_line(capsys):
     assert main(["new", "--name", "x"]) == 1
     assert capsys.readouterr().err == "tempmail: guerrillamail does not support custom_name\n"

@@ -13,7 +13,7 @@ def create_inbox(
     *,
     domain: str | None = None,
     provider: ProviderName | type[Provider] | Iterable[ProviderName | type[Provider]] | None = None,
-    proxy: str | None = None,
+    proxy: str | Iterable[str] | None = None,
     timeout: float = 10.0,
     retries: int = 2,
 ) -> Inbox:
@@ -24,17 +24,23 @@ def create_inbox(
     ``Inbox.is_public`` if it matters which kind you got. Providers that do not support ``name``
     or offer ``domain`` are passed over.
 
+    ``proxy`` is a URL, or several to try in order. The inbox stays on one until it fails, then
+    moves on to the next. ``Inbox.provider.proxy`` is the one in use.
+
     Close the inbox when done with it, or use it in a ``with`` statement.
     """
+    proxies = proxy if proxy is None or isinstance(proxy, str) else list(proxy)
     problems: list[TempMailError] = []
     for candidate in _candidates(provider):
         # No retries yet: moving on to the next provider is quicker.
-        service = candidate(proxy=proxy, timeout=timeout, retries=0)
+        service = candidate(proxy=proxies, timeout=timeout, retries=0)
         try:
             inbox = service.create_inbox(name, domain=domain)
         except TempMailError as error:
             service.close()
             problems.append(error)
+            if service._proxies:
+                proxies = service._proxies.urls  # start with the one that works
         except BaseException:
             service.close()
             raise

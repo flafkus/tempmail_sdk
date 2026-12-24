@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from datetime import datetime
 from typing import Any, ClassVar
 
@@ -49,7 +49,7 @@ class DropMail(Provider):
         self,
         *,
         token: str | None = None,
-        proxy: str | None = None,
+        proxy: str | Iterable[str] | None = None,
         timeout: float = 10.0,
         retries: int = 2,
         transport: httpx.BaseTransport | None = None,

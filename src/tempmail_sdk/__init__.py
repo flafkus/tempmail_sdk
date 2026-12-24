@@ -18,7 +18,17 @@ from .errors import (
 )
 from .inbox import Inbox, InboxState
 from .models import Attachment, Feature, Message, MessageSummary
-from .providers import PROVIDERS, DropMail, GuerrillaMail, Maildrop, MailGW, MailTM, ProviderName, TempTF
+from .providers import (
+    PROVIDERS,
+    DropMail,
+    DuckMail,
+    GuerrillaMail,
+    Maildrop,
+    MailGW,
+    MailTM,
+    ProviderName,
+    TempTF,
+)
 
 __all__ = [
     "PROVIDERS",
@@ -26,6 +36,7 @@ __all__ = [
     "Attachment",
     "AuthError",
     "DropMail",
+    "DuckMail",
     "Feature",
     "GuerrillaMail",
     "Inbox",

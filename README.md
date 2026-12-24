@@ -26,6 +26,7 @@ Needs Python 3.10 or newer. For SOCKS proxies, install `tempmail_sdk[socks]`.
 |---|---|---|---|---|---|
 | `GuerrillaMail` | `guerrillamail` | Anyone who knows the address | Yes | Yes | Messages |
 | `Maildrop` | `maildrop` | Anyone who knows the address | No | Yes | Messages |
+| `DuckMail` | `duckmail` | Only you | Yes | Yes | Messages and inbox |
 | `DropMail` | `dropmail` | Only you | Yes | Yes | No |
 | `MailTM` | `mailtm` | Only you | Yes | Yes | Messages and inbox |
 | `MailGW` | `mailgw` | Only you | Yes | Yes | Messages and inbox |
@@ -43,7 +44,7 @@ saved inbox still works after that, but mail that arrived in the meantime is los
 token by itself, but wants a captcha after a few of those, so a program that starts often should get a free
 one at https://dropmail.me/api/ and pass `DropMail(token="af_...")`.
 
-Services delete mail quickly (Guerrilla Mail keeps it for an hour) and can disappear
+Services delete mail quickly (Guerrilla Mail keeps it for an hour, DuckMail for a day) and can disappear
 altogether. Don't use a temporary address for an account you would mind losing.
 
 ## Usage
@@ -103,7 +104,32 @@ saved = inbox.to_dict()  # JSON-friendly; may contain a password or token
 inbox = mail.restore(saved)  # needs the same provider: PROVIDERS[saved["provider"]]()
 ```
 
-With `MailTM` and `MailGW` you can also open an existing account: `mail.login(address, password)`.
+With `DuckMail`, `MailTM` and `MailGW` you can also open an existing account: `mail.login(address, password)`.
+
+### Proxies
+
+```python
+tempmail_sdk.create_inbox(proxy="http://user:pass@host:8080")
+tempmail_sdk.create_inbox(proxy=["socks5://first:1080", "http://second:8080"])  # tried in this order
+```
+
+Everything goes through the proxy: creating the inbox, reading mail and downloading attachments. With
+several, an inbox stays on one until it fails, then moves to the next. It never falls back to a direct
+connection. Being rate limited or refused by a service does not count as the proxy failing.
+
+`inbox.provider.proxy` is the one in use, so you can sign up somewhere through the same proxy:
+
+```python
+with tempmail_sdk.create_inbox(proxy=proxies) as inbox, httpx.Client(proxy=inbox.provider.proxy) as site:
+    site.post("https://example.com/signup", data={"email": inbox.address})
+    print(inbox.wait_for_message().codes)
+```
+
+Maildrop connects only when you first read the inbox, so until then its proxy has not been tried.
+
+Saved inboxes do not include the proxy, so pass one again when reopening, the same or another:
+`GuerrillaMail(proxy=...).restore(saved)`. Without `proxy`, the `HTTPS_PROXY` and `ALL_PROXY` environment
+variables are used if set.
 
 ### Options and errors
 
@@ -111,7 +137,7 @@ With `MailTM` and `MailGW` you can also open an existing account: `mail.login(ad
 tempmail_sdk.create_inbox(proxy="http://user:pass@host:8080", timeout=10, retries=2)
 ```
 
-The provider classes take the same options.
+The provider classes take the same options. [Proxies](#proxies) has more on `proxy`.
 
 Every error derives from `TempMailError`. The ones worth handling are `ProviderUnavailable`
 (which includes `RateLimited` and `NoDomainsAvailable`), `InvalidAddress`, `AuthError`,
@@ -124,6 +150,7 @@ tempmail new --wait                    # create an inbox and print the first mes
 tempmail new --save inbox.json         # keep it for later
 tempmail open inbox.json
 tempmail domains --provider guerrillamail
+tempmail new --proxy http://host:8080  # repeat --proxy to give others to try if it fails
 ```
 
 ## Upgrading from 1.x
