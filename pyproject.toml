@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "tempmail_sdk"
 dynamic = ["version"]
-description = "One Python interface to several temporary mail services: Guerrilla Mail, Maildrop, mail.tm and mail.gw"
+description = "One Python interface to several temporary mail services: Guerrilla Mail, Maildrop, DuckMail, DropMail, temp.tf, mail.tm and mail.gw"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
