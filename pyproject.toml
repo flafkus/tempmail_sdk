@@ -3,7 +3,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "tempmail_sdk"
+name = "tempmail-sdk"
 dynamic = ["version"]
 description = "One Python interface to several temporary mail services: Guerrilla Mail, Maildrop, DuckMail, DropMail, temp.tf, mail.tm and mail.gw"
 readme = "README.md"
@@ -27,8 +27,8 @@ socks = ["httpx[socks]"]
 tempmail = "tempmail_sdk.cli:main"
 
 [project.urls]
-Source = "https://github.com/flafkus/tempmail_sdk"
-Issues = "https://github.com/flafkus/tempmail_sdk/issues"
+Source = "https://github.com/flafkus/tempmail-sdk"
+Issues = "https://github.com/flafkus/tempmail-sdk/issues"
 
 [dependency-groups]
 dev = ["mypy", "pytest", "ruff"]

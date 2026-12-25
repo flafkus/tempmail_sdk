@@ -57,5 +57,5 @@ def normalise_proxy(url: str) -> str:
             "invalid proxy: use a URL such as http://user:pass@host:8080 or socks5://host:1080"
         ) from None
     if proxy.url.scheme.startswith("socks") and find_spec("socksio") is None:
-        raise ImportError("SOCKS proxies need an extra package: pip install 'tempmail_sdk[socks]'")
+        raise ImportError("SOCKS proxies need an extra package: pip install 'tempmail-sdk[socks]'")
     return full

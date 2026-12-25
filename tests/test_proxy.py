@@ -193,5 +193,5 @@ def test_bad_proxies_are_reported_without_the_password(url):
 
 def test_socks_without_the_extra(monkeypatch):
     monkeypatch.setattr(tempmail_sdk._proxy, "find_spec", lambda name: None)
-    with pytest.raises(ImportError, match=r"tempmail_sdk\[socks\]"):
+    with pytest.raises(ImportError, match=r"tempmail-sdk\[socks\]"):
         Service(proxy="socks5://host.test:1080")

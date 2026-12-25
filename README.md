@@ -1,9 +1,9 @@
-# tempmail_sdk
+# tempmail-sdk
 
 One Python interface to several temporary mail services.
 
 ```bash
-pip install tempmail_sdk  # Python 3.10+; use "tempmail_sdk[socks]" for SOCKS proxies
+pip install tempmail-sdk  # Python 3.10+; use "tempmail-sdk[socks]" for SOCKS proxies
 ```
 
 ```python
@@ -109,7 +109,7 @@ tempmail domains --provider guerrillamail
 
 2.0 is a rewrite. `mail_tm.Account()` is now `tempmail_sdk.MailTM().create_inbox()`, and
 `Account(address, password)` is `MailTM().login(address, password)`. To stay on the old version, pin
-`tempmail_sdk==1.1`.
+`tempmail-sdk==1.1`.
 
 ## Development
 
